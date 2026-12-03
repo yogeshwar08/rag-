@@ -6,24 +6,19 @@ Why this file exists:
     An embedding model converts each text chunk (and later, each user question) into a
     fixed-length list of numbers (a vector) that captures semantic meaning.
 
-Why Gemini Embeddings are used here:
-    Local PyTorch + Sentence Transformers models require ~500-700 MB of RAM, which exceeds
-    Render Free tier's 512 MB memory limit. Using Google's `gemini-embedding-001` via the
-    `google-genai` SDK keeps the backend memory footprint under ~150 MB while producing
-    high-quality semantic vectors for FAISS.
-
-How cosine similarity works:
-    We L2-normalize every returned vector with NumPy (`vector / norm`). When vectors have
-    unit length (norm = 1.0), their dot product in FAISS `IndexFlatIP` equals exact Cosine
-    Similarity (between -1 and +1, where values closer to +1 mean stronger similarity).
+Why pure-Python + Gemini Embeddings are used here:
+    Vercel Serverless Functions have a strict 250 MB bundle size limit and free-tier
+    memory constraints. Using Google's `gemini-embedding-001` via `google-genai` plus
+    pure-Python L2 normalization keeps the entire backend under ~45 MB with zero heavy
+    C++ dependencies like PyTorch, NumPy, or FAISS.
 """
 
-from typing import List, Optional
+import math
+from typing import List, Optional, Sequence
 
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
-import numpy as np
 
 from app.config import settings
 
@@ -35,12 +30,12 @@ class EmbeddingError(RuntimeError):
 BATCH_SIZE = 50
 
 
-def _normalize_vectors(vectors: np.ndarray) -> np.ndarray:
-    """L2-normalize each row vector so FAISS `IndexFlatIP` computes exact Cosine Similarity."""
-    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
-    norms = np.where(norms == 0.0, 1.0, norms)
-    normalized = vectors / norms
-    return np.ascontiguousarray(normalized, dtype=np.float32)
+def normalize_vector(values: Sequence[float]) -> List[float]:
+    """L2-normalize a single vector so dot product equals exact Cosine Similarity."""
+    norm = math.sqrt(sum(v * v for v in values))
+    if norm == 0.0:
+        return [0.0 for _ in values]
+    return [float(v) / norm for v in values]
 
 
 def _call_gemini_embeddings(
@@ -49,8 +44,8 @@ def _call_gemini_embeddings(
     api_key: Optional[str] = None,
     model_name: Optional[str] = None,
     dimension: Optional[int] = None,
-) -> np.ndarray:
-    """Call Google Gemini `embed_content` in batches and return normalized `float32` vectors."""
+) -> List[List[float]]:
+    """Call Google Gemini `embed_content` in batches and return L2-normalized vectors."""
     resolved_key = (api_key if api_key is not None else settings.gemini_api_key).strip()
     if not resolved_key or resolved_key == "your_gemini_api_key_here":
         raise EmbeddingError(
@@ -81,7 +76,7 @@ def _call_gemini_embeddings(
                     f"Expected {len(batch)} embeddings from Gemini, got {len(embeddings)}."
                 )
             for item in embeddings:
-                all_vectors.append(list(item.values))
+                all_vectors.append(normalize_vector(item.values))
     except EmbeddingError:
         raise
     except genai_errors.APIError as exc:
@@ -99,23 +94,16 @@ def _call_gemini_embeddings(
     except Exception as exc:
         raise EmbeddingError(f"Failed to generate embeddings via Gemini API: {exc}") from exc
 
-    matrix = np.asarray(all_vectors, dtype=np.float32)
-    return _normalize_vectors(matrix)
+    return all_vectors
 
 
 def embed_texts(
     texts: List[str],
     api_key: Optional[str] = None,
     model_name: Optional[str] = None,
-) -> np.ndarray:
+) -> List[List[float]]:
     """
-    Convert a list of PDF chunk strings into a 2D NumPy float32 matrix of L2-normalized vectors.
-
-    Input:
-        texts: List of chunk text strings.
-
-    Output:
-        NumPy array of shape `(len(texts), embedding_dimension)` with dtype `float32`.
+    Convert a list of PDF chunk strings into a list of L2-normalized embedding vectors.
     """
     if not texts:
         raise EmbeddingError("Cannot generate embeddings for an empty list of texts.")
@@ -132,18 +120,19 @@ def embed_query(
     question: str,
     api_key: Optional[str] = None,
     model_name: Optional[str] = None,
-) -> np.ndarray:
+) -> List[float]:
     """
-    Convert a single user question into a `(1, embedding_dimension)` float32 vector
-    using `RETRIEVAL_QUERY` task type for optimal matching against document chunks.
+    Convert a single user question into one L2-normalized embedding vector using
+    `RETRIEVAL_QUERY` task type for optimal matching against document chunks.
     """
     cleaned = question.strip()
     if not cleaned:
         raise EmbeddingError("Cannot embed an empty question.")
 
-    return _call_gemini_embeddings(
+    vectors = _call_gemini_embeddings(
         texts=[cleaned],
         task_type="RETRIEVAL_QUERY",
         api_key=api_key,
         model_name=model_name,
     )
+    return vectors[0]

@@ -42,7 +42,7 @@ export default function ChatPage({
     setIsAsking(true);
 
     try {
-      const result = await askPdfQuestion(trimmed, topK);
+      const result = await askPdfQuestion(trimmed, topK, docStatus?.document_session);
       onAddMessage({
         id: `assistant-${Date.now()}`,
         role: 'assistant',
@@ -71,7 +71,7 @@ export default function ChatPage({
         <MessageSquare className="w-10 h-10 text-slate-400 mx-auto mb-3" />
         <h3 className="text-base font-semibold text-slate-900">Upload a PDF to start chatting</h3>
         <p className="text-sm text-slate-600 mt-1">
-          The chatbot retrieves answers directly from your uploaded PDF using FAISS similarity
+          The chatbot retrieves answers directly from your uploaded PDF using cosine similarity
           search and Google Gemini.
         </p>
         <button
@@ -119,7 +119,7 @@ export default function ChatPage({
           <StatusBanner
             variant="warning"
             title="GEMINI_API_KEY is not configured"
-            message="Add your key inside backend/.env and restart FastAPI before sending a question."
+            message="Set GEMINI_API_KEY in Vercel Environment Variables (or backend/.env locally) before sending a question."
           />
         </div>
       )}
@@ -135,8 +135,8 @@ export default function ChatPage({
               Ask a question about {docStatus?.analysis?.filename}
             </h3>
             <p className="text-xs text-slate-500 max-w-md mt-1 leading-relaxed">
-              Your question is embedded with Gemini Embeddings, matched against FAISS, and
-              answered by Gemini using only the retrieved PDF passages.
+              Your question is embedded with Gemini Embeddings, matched against your document chunks
+              via cosine similarity, and answered by Gemini using only the retrieved PDF passages.
             </p>
           </div>
         ) : (
@@ -190,7 +190,7 @@ export default function ChatPage({
         {isAsking && (
           <div className="flex items-center gap-2.5 text-xs text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-xl px-4 py-3">
             <Loader2 className="w-4 h-4 animate-spin" />
-            <span>Searching FAISS for relevant chunks and generating grounded answer with Gemini...</span>
+            <span>Searching vector index for relevant chunks and generating grounded answer with Gemini...</span>
           </div>
         )}
       </div>

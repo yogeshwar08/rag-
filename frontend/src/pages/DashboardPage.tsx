@@ -19,16 +19,17 @@ interface DashboardPageProps {
   onNavigate: (section: AppSection) => void;
 }
 
-const PIPELINE_STEPS = [
-  { title: '1. PDF Upload', detail: 'Validate & save PDF (up to 25 MB)', icon: UploadCloud },
-  { title: '2. Text Extraction', detail: 'PyMuPDF reads selectable page text', icon: FileSearch },
-  { title: '3. Text Chunking', detail: 'LangChain splits text with overlap', icon: Layers },
-  { title: '4. Embeddings & FAISS', detail: 'Gemini Embeddings + IndexFlatIP', icon: Database },
-  { title: '5. Grounded Gemini Q&A', detail: 'Top-k passages sent to Gemini', icon: Sparkles },
-];
-
 export default function DashboardPage({ docStatus, health, onNavigate }: DashboardPageProps) {
   const hasDoc = Boolean(docStatus?.has_document && docStatus.analysis);
+  const maxMb = health?.max_file_size_mb ?? 4;
+
+  const pipelineSteps = [
+    { title: '1. PDF Upload', detail: `Validate & read PDF (up to ${maxMb} MB)`, icon: UploadCloud },
+    { title: '2. Text Extraction', detail: 'pypdf reads selectable page text', icon: FileSearch },
+    { title: '3. Text Chunking', detail: 'LangChain splits text with overlap', icon: Layers },
+    { title: '4. Vector Embeddings', detail: 'Gemini Embeddings + Cosine Search', icon: Database },
+    { title: '5. Grounded Gemini Q&A', detail: 'Top-k passages sent to Gemini', icon: Sparkles },
+  ];
 
   return (
     <div className="space-y-6">
@@ -46,7 +47,7 @@ export default function DashboardPage({ docStatus, health, onNavigate }: Dashboa
         <StatusBanner
           variant="warning"
           title="Gemini API key not configured yet"
-          message="You can upload PDFs, inspect chunks, and test FAISS embeddings right now. To generate answers in RAG Chat, copy backend/.env.example to backend/.env, set GEMINI_API_KEY, and restart the backend."
+          message="Set GEMINI_API_KEY in Vercel Project Settings -> Environment Variables (or backend/.env locally) and redeploy/restart to process PDFs and generate answers."
         />
       )}
 
@@ -69,8 +70,8 @@ export default function DashboardPage({ docStatus, health, onNavigate }: Dashboa
               </h3>
               <p className="text-sm text-slate-600 mt-0.5">
                 {hasDoc && docStatus?.analysis
-                  ? `${docStatus.analysis.file_size_display} · ${docStatus.analysis.total_pages} pages (${docStatus.analysis.non_empty_pages} with text) · ${docStatus.total_chunks} chunks indexed in FAISS`
-                  : 'Start by uploading a text-based PDF document (up to 25 MB).'}
+                  ? `${docStatus.analysis.file_size_display} · ${docStatus.analysis.total_pages} pages (${docStatus.analysis.non_empty_pages} with text) · ${docStatus.total_chunks} indexed chunks`
+                  : `Start by uploading a text-based PDF document (up to ${maxMb} MB).`}
               </p>
             </div>
           </div>
@@ -110,7 +111,7 @@ export default function DashboardPage({ docStatus, health, onNavigate }: Dashboa
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
-          {PIPELINE_STEPS.map((step) => {
+          {pipelineSteps.map((step) => {
             const Icon = step.icon;
             return (
               <div
@@ -148,7 +149,7 @@ export default function DashboardPage({ docStatus, health, onNavigate }: Dashboa
               {docStatus.analysis?.total_words.toLocaleString()} words
             </p>
             <p className="text-xs text-slate-500 mt-1">
-              View character counts, page coverage & FAISS embedding dimension.
+              View character counts, page coverage &amp; vector embedding details.
             </p>
           </button>
 
@@ -176,7 +177,7 @@ export default function DashboardPage({ docStatus, health, onNavigate }: Dashboa
             <p className="text-xs font-semibold text-indigo-600 uppercase tracking-wide">
               RAG Chat
             </p>
-            <p className="text-xl font-bold text-slate-900 mt-1">Ready for Q&A</p>
+            <p className="text-xl font-bold text-slate-900 mt-1">Ready for Q&amp;A</p>
             <p className="text-xs text-slate-500 mt-1">
               Ask questions grounded strictly in retrieved PDF passages.
             </p>

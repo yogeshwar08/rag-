@@ -1,130 +1,144 @@
 """
-FAISS Vector Database Service (`backend/app/services/vector_store.py`)
+Vector Store & Cosine Similarity Search (`backend/app/services/vector_store.py`)
 
 Why this file exists:
-    Once text chunks are converted into 384-dimensional vectors, we need a fast way to
-    find which chunks are closest in meaning to a user's question. FAISS (Facebook AI
-    Similarity Search) stores those vectors in memory and performs fast vector similarity search.
+    Stores chunk embedding vectors paired with their original chunk metadata (`chunk_id`,
+    `source_filename`, `page_number`, `text`) and performs fast cosine similarity search
+    for user questions.
 
-Why metadata must be preserved separately:
-    FAISS only stores raw numerical vectors by integer position (0, 1, 2, ...). It does
-    not know the original text, filename, or PDF page number. This module keeps the
-    `chunks` list aligned by exact index position (`vector[i] <-> chunks[i]`) and saves
-    both `index.faiss` and `chunks.json` to `backend/data/indexes/`.
-
-Why IndexFlatIP is used:
-    `IndexFlatIP` computes the Inner Product (dot product). Because `embedding_service.py`
-    produces L2-normalized vectors, Inner Product equals exact Cosine Similarity!
+Why pure-Python + compact base64 `float32` is used:
+    1. Pure Python (`array` + `math`) adds 0 MB of binary dependencies, keeping the backend
+       far below Vercel's 250 MB serverless bundle limit.
+    2. Because embeddings are L2-normalized (`norm = 1.0`), the dot product between a
+       question vector and a chunk vector equals exact Cosine Similarity.
+    3. `export_session()` / `load_session()` pack vectors into compact base64 `float32`
+       strings (~1.5 KB per 384-dim chunk), so stateless Vercel serverless invocations can
+       reconstruct the vector store on any request without an external paid database.
 """
 
-import json
-from pathlib import Path
-from typing import List, Optional, Tuple
+from array import array
+import base64
+from typing import List, Tuple
 
-import faiss
-import numpy as np
-
-from app.config import INDEXES_DIR
-from app.schemas import ChunkItem
+from app.schemas import ChunkItem, DocumentSession
 
 
 class VectorStoreError(RuntimeError):
-    """Raised when FAISS indexing or similarity search cannot proceed."""
+    """Raised when vector indexing or similarity search cannot proceed."""
 
 
-class FaissVectorStore:
-    """In-memory + disk-persisted FAISS index paired with chunk metadata."""
+class VectorStore:
+    """Lightweight in-memory + portable session vector store using exact Cosine Similarity."""
 
-    def __init__(self, index_dir: Path = INDEXES_DIR) -> None:
-        self.index_dir = index_dir
-        self.index: Optional[faiss.Index] = None
+    def __init__(self) -> None:
         self.chunks: List[ChunkItem] = []
+        self.vectors: List[List[float]] = []
         self.embedding_dimension: int = 0
 
     @property
     def is_ready(self) -> bool:
-        """Return True when a populated FAISS index and aligned chunks exist."""
-        return self.index is not None and self.index.ntotal > 0 and len(self.chunks) > 0
+        """Return True when populated vectors and aligned chunks exist."""
+        return len(self.chunks) > 0 and len(self.chunks) == len(self.vectors)
 
-    def build_index(self, chunks: List[ChunkItem], embeddings: np.ndarray) -> None:
+    def build_index(self, chunks: List[ChunkItem], embeddings: List[List[float]]) -> None:
         """
-        Create a fresh FAISS `IndexFlatIP` index from normalized chunk embeddings.
-
-        Input:
-            chunks: Ordered list of `ChunkItem` metadata objects.
-            embeddings: 2D `float32` NumPy matrix of shape `(len(chunks), dimension)`.
+        Store chunk metadata aligned with normalized embedding vectors.
         """
         if not chunks:
-            raise VectorStoreError("Cannot build a FAISS index with zero chunks.")
-        if embeddings.ndim != 2 or embeddings.shape[0] != len(chunks):
+            raise VectorStoreError("Cannot build a vector index with zero chunks.")
+        if len(embeddings) != len(chunks):
             raise VectorStoreError(
-                f"Embedding count ({embeddings.shape[0] if embeddings.ndim == 2 else 0}) "
-                f"does not match chunk count ({len(chunks)})."
+                f"Embedding count ({len(embeddings)}) does not match chunk count ({len(chunks)})."
             )
 
-        vectors = np.ascontiguousarray(embeddings, dtype=np.float32)
-        dimension = int(vectors.shape[1])
+        dimension = len(embeddings[0])
+        if dimension == 0:
+            raise VectorStoreError("Embedding vectors cannot be empty.")
 
-        try:
-            index = faiss.IndexFlatIP(dimension)
-            index.add(vectors)
-        except Exception as exc:
-            raise VectorStoreError(f"Failed to build FAISS index: {exc}") from exc
+        for idx, vec in enumerate(embeddings):
+            if len(vec) != dimension:
+                raise VectorStoreError(
+                    f"Vector at position {idx} has dimension {len(vec)}, expected {dimension}."
+                )
 
-        self.index = index
         self.chunks = list(chunks)
+        self.vectors = [list(vec) for vec in embeddings]
         self.embedding_dimension = dimension
-        self._save_to_disk()
 
-    def search(self, query_vector: np.ndarray, top_k: int = 4) -> List[Tuple[ChunkItem, float]]:
+    def search(self, query_vector: List[float], top_k: int = 4) -> List[Tuple[ChunkItem, float]]:
         """
-        Search the FAISS index for the `top_k` most semantically similar chunks.
-
-        Input:
-            query_vector: Normalized `float32` vector of shape `(1, dimension)`.
-            top_k: Maximum number of matching chunks to return.
-
-        Output:
-            List of `(ChunkItem, similarity_score)` sorted from highest similarity to lowest.
+        Compute Cosine Similarity between `query_vector` and every stored chunk vector,
+        returning the `top_k` highest-scoring matches.
         """
-        if not self.is_ready or self.index is None:
+        if not self.is_ready:
             raise VectorStoreError("No PDF index is loaded. Please upload a PDF first.")
 
-        vector = np.ascontiguousarray(query_vector, dtype=np.float32)
-        if vector.ndim != 2 or vector.shape[1] != self.embedding_dimension:
+        if len(query_vector) != self.embedding_dimension:
             raise VectorStoreError(
                 f"Query embedding dimension mismatch: expected {self.embedding_dimension}, "
-                f"got {vector.shape[1] if vector.ndim == 2 else 'invalid'}."
+                f"got {len(query_vector)}."
             )
 
-        k = max(1, min(top_k, len(self.chunks)))
-        scores, indices = self.index.search(vector, k)
+        scored: List[Tuple[int, float]] = []
+        for idx, doc_vec in enumerate(self.vectors):
+            # Dot product of L2-normalized vectors == Cosine Similarity
+            similarity = sum(q * d for q, d in zip(query_vector, doc_vec))
+            scored.append((idx, similarity))
 
-        results: List[Tuple[ChunkItem, float]] = []
-        for idx, score in zip(indices[0], scores[0]):
-            if idx == -1 or idx >= len(self.chunks):
-                continue
-            results.append((self.chunks[int(idx)], round(float(score), 4)))
-        return results
+        scored.sort(key=lambda pair: pair[1], reverse=True)
+        k = max(1, min(top_k, len(self.chunks)))
+
+        return [
+            (self.chunks[idx], round(float(score), 4))
+            for idx, score in scored[:k]
+        ]
+
+    def export_session(self) -> DocumentSession:
+        """Serialize chunks and `float32` vectors into a compact portable `DocumentSession`."""
+        if not self.is_ready:
+            raise VectorStoreError("Cannot export an empty vector store.")
+
+        flat = array("f")
+        for vec in self.vectors:
+            flat.extend(vec)
+        encoded = base64.b64encode(flat.tobytes()).decode("ascii")
+
+        return DocumentSession(
+            chunks=list(self.chunks),
+            embeddings_b64=encoded,
+            embedding_dimension=self.embedding_dimension,
+        )
+
+    @classmethod
+    def from_session(cls, session: DocumentSession) -> "VectorStore":
+        """Reconstruct a `VectorStore` from a `DocumentSession` sent by the frontend."""
+        if not session.chunks:
+            raise VectorStoreError("Document session contains zero chunks.")
+        if session.embedding_dimension <= 0:
+            raise VectorStoreError("Invalid embedding dimension in document session.")
+
+        raw_bytes = base64.b64decode(session.embeddings_b64.encode("ascii"))
+        flat = array("f")
+        flat.frombytes(raw_bytes)
+
+        expected_len = len(session.chunks) * session.embedding_dimension
+        if len(flat) != expected_len:
+            raise VectorStoreError(
+                f"Corrupted document session: expected {expected_len} floats, got {len(flat)}."
+            )
+
+        dim = session.embedding_dimension
+        vectors = [
+            list(flat[i * dim : (i + 1) * dim])
+            for i in range(len(session.chunks))
+        ]
+
+        store = cls()
+        store.build_index(session.chunks, vectors)
+        return store
 
     def clear(self) -> None:
-        """Reset the in-memory index and remove persisted index files."""
-        self.index = None
+        """Reset in-memory chunks and vectors."""
         self.chunks = []
+        self.vectors = []
         self.embedding_dimension = 0
-        for filename in ("index.faiss", "chunks.json"):
-            file_path = self.index_dir / filename
-            if file_path.exists():
-                file_path.unlink()
-
-    def _save_to_disk(self) -> None:
-        """Persist `index.faiss` and `chunks.json` so beginners can inspect the artifacts."""
-        if self.index is None:
-            return
-        self.index_dir.mkdir(parents=True, exist_ok=True)
-        faiss.write_index(self.index, str(self.index_dir / "index.faiss"))
-        chunks_payload = [chunk.model_dump() for chunk in self.chunks]
-        (self.index_dir / "chunks.json").write_text(
-            json.dumps(chunks_payload, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )

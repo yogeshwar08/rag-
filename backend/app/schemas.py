@@ -54,12 +54,28 @@ class ChunkItem(BaseModel):
 
 
 class EmbeddingSummary(BaseModel):
-    """Metadata describing the generated embedding vectors and FAISS index status."""
+    """Metadata describing the generated embedding vectors and vector index status."""
 
     model_name: str
     embedded_chunks: int
     embedding_dimension: int
     status: str
+
+
+class DocumentSession(BaseModel):
+    """
+    Portable, stateless index snapshot returned on PDF upload and sent back on /query.
+
+    Why this exists:
+        Vercel Serverless Functions do not share RAM or `/tmp` across separate requests.
+        Packing the chunks and compact base64 float32 embeddings into `DocumentSession`
+        allows `/api/query` to reconstruct the vector store in milliseconds on any
+        serverless instance with zero external database required.
+    """
+
+    chunks: List[ChunkItem]
+    embeddings_b64: str
+    embedding_dimension: int
 
 
 class DocumentStatusResponse(BaseModel):
@@ -74,17 +90,22 @@ class DocumentStatusResponse(BaseModel):
     total_chunks: int = 0
     chunks_preview: List[ChunkItem] = Field(default_factory=list)
     embedding: Optional[EmbeddingSummary] = None
+    document_session: Optional[DocumentSession] = None
 
 
 class QueryRequest(BaseModel):
     """Request body sent by the frontend when the user asks a question."""
 
     question: str = Field(..., min_length=1, max_length=2000, description="User question about the PDF.")
-    top_k: Optional[int] = Field(default=None, ge=1, le=10, description="How many chunks to retrieve from FAISS.")
+    top_k: Optional[int] = Field(default=None, ge=1, le=10, description="How many chunks to retrieve.")
+    document_session: Optional[DocumentSession] = Field(
+        default=None,
+        description="Portable index snapshot for stateless serverless deployments like Vercel.",
+    )
 
 
 class RetrievedChunk(BaseModel):
-    """One chunk retrieved from FAISS along with its cosine similarity score."""
+    """One retrieved chunk along with its cosine similarity score."""
 
     chunk_id: str
     source_filename: str
@@ -121,4 +142,5 @@ class HealthResponse(BaseModel):
     gemini_configured: bool
     gemini_model: str
     embedding_model: str
+    max_file_size_mb: int
     document_loaded: bool

@@ -1,0 +1,9 @@
+# Lightweight dependencies for Vercel Python Serverless (< 50 MB unzipped)
+fastapi>=0.115.0,<1.0.0
+python-multipart>=0.0.12,<1.0.0
+pydantic>=2.9.0,<3.0.0
+pydantic-settings>=2.5.0,<3.0.0
+python-dotenv>=1.0.1,<2.0.0
+pypdf>=5.0.0,<8.0.0
+langchain-text-splitters>=0.3.0,<2.0.0
+google-genai>=1.0.0,<2.0.0

@@ -85,7 +85,7 @@ export default function SourceCitations({ sources, retrievedChunks = [] }: Sourc
             {showAllRetrieved ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             {showAllRetrieved
               ? 'Hide searched PDF passages'
-              : `Inspect ${retrievedChunks.length} retrieved PDF passages checked by FAISS`}
+              : `Inspect ${retrievedChunks.length} retrieved PDF passages checked by similarity search`}
           </button>
 
           {showAllRetrieved && (

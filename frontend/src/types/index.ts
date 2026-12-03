@@ -26,6 +26,12 @@ export interface EmbeddingSummary {
   status: string;
 }
 
+export interface DocumentSession {
+  chunks: ChunkItem[];
+  embeddings_b64: string;
+  embedding_dimension: number;
+}
+
 export interface DocumentStatusResponse {
   has_document: boolean;
   status: 'idle' | 'processing' | 'ready' | 'error' | string;
@@ -36,6 +42,7 @@ export interface DocumentStatusResponse {
   total_chunks: number;
   chunks_preview: ChunkItem[];
   embedding: EmbeddingSummary | null;
+  document_session?: DocumentSession | null;
 }
 
 export interface RetrievedChunk {
@@ -68,6 +75,7 @@ export interface HealthResponse {
   gemini_configured: boolean;
   gemini_model: string;
   embedding_model: string;
+  max_file_size_mb: number;
   document_loaded: boolean;
 }
 

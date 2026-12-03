@@ -1,19 +1,19 @@
 # PDF Chat – RAG Question Answering Assistant
 
-A beginner-friendly, end-to-end **Retrieval-Augmented Generation (RAG)** web application built with **FastAPI**, **PyMuPDF**, **LangChain (`RecursiveCharacterTextSplitter`)**, **Google Gemini Embeddings (`gemini-embedding-001`)**, **FAISS**, **Google Gemini (`google-genai`)**, and **React + TypeScript + Tailwind CSS**.
+A beginner-friendly, end-to-end **Retrieval-Augmented Generation (RAG)** web application built with **FastAPI**, **pypdf**, **LangChain (`RecursiveCharacterTextSplitter`)**, **Google Gemini Embeddings (`gemini-embedding-001`)**, **Pure-Python Cosine Similarity**, **Google Gemini (`google-genai`)**, and **React + TypeScript + Tailwind CSS**.
 
-Upload any text-based PDF, inspect real document statistics and text chunks, and ask questions answered strictly from your PDF with verifiable page citations.
+Designed to run **100% free on Vercel** (both the React frontend and FastAPI Python Serverless backend in a single project, under ~45 MB total dependencies) as well as locally.
 
 ---
 
 ## Features
 
-- **Real PDF Upload & Validation**: Drag-and-drop or file picker supporting `.pdf` files up to `25 MB` with clear error messages for empty, unsupported, corrupted, or scanned/OCR-needed PDFs.
-- **Page-Preserving Extraction**: Uses PyMuPDF (`fitz`) to extract text page by page while keeping 1-based page numbers.
+- **Real PDF Upload & Validation**: Drag-and-drop or file picker supporting text-based `.pdf` files (up to `4 MB` by default for Vercel Free's 4.5 MB request limit; configurable in `.env`) with clear errors for empty, unsupported, corrupted, or scanned/OCR-needed PDFs.
+- **Page-Preserving Extraction**: Uses `pypdf` to extract text page by page while keeping 1-based page numbers.
 - **Document Analysis**: Displays real filename, file size, total pages, non-empty pages, character count, and word count.
-- **Chunk Preview**: Uses LangChain `RecursiveCharacterTextSplitter` (`CHUNK_SIZE=800`, `CHUNK_OVERLAP=120` configurable in `.env`) and lets you inspect generated chunks.
-- **Lightweight Embeddings + FAISS**: Embeds chunks with `gemini-embedding-001` (768 dimensions, L2-normalized) and indexes vectors in FAISS `IndexFlatIP` for cosine similarity search—keeping backend memory under ~150 MB so it runs on **Render Free (512 MB RAM)**.
-- **Grounded Gemini Answers + Citations**: Retrieves top-`k` chunks (`TOP_K=4` default), prompts Gemini via the official `google-genai` SDK, and displays source filenames, page numbers, similarity scores, and expandable passage text.
+- **Chunk Preview**: Uses LangChain `RecursiveCharacterTextSplitter` (`CHUNK_SIZE=800`, `CHUNK_OVERLAP=120`) and lets you inspect generated chunks.
+- **Stateless Serverless Vector Search**: Embeds chunks with `gemini-embedding-001` (384 dimensions, L2-normalized), packs vectors into a compact base64 `DocumentSession` for stateless Vercel requests, and ranks top-`k` matches using exact Cosine Similarity.
+- **Grounded Gemini Answers + Citations**: Retrieves top-`k` chunks (`TOP_K=4` default), prompts Gemini via `google-genai`, and displays source filenames, page numbers, similarity scores, and expandable passage text.
 
 ---
 
@@ -21,6 +21,8 @@ Upload any text-based PDF, inspect real document statistics and text chunks, and
 
 ```text
 rag/
+├── api/
+│   └── index.py              # Vercel Serverless entrypoint wrapping FastAPI
 ├── backend/
 │   ├── app/
 │   │   ├── api/
@@ -40,87 +42,62 @@ rag/
 │   │   ├── config.py
 │   │   ├── main.py
 │   │   └── schemas.py
-│   ├── data/
-│   │   ├── uploads/
-│   │   └── indexes/
 │   ├── tests/
 │   ├── .env.example
-│   └── requirements.txt
+│   ├── requirements.txt
+│   └── requirements-dev.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   ├── types/
-│   │   ├── App.tsx
-│   │   └── main.tsx
 │   └── package.json
 ├── docs/
 │   └── beginner_guide.md
-├── .gitignore
+├── requirements.txt          # Root dependencies read by Vercel Python runtime
+├── vercel.json               # Unified frontend + FastAPI Vercel configuration
 └── README.md
 ```
 
 ---
 
+## Deploy Both Frontend & Backend Free on Vercel
+
+1. Import this repository into [Vercel](https://vercel.com/new) (leave **Root Directory** as `./`, the repo root!).
+2. Vercel automatically reads [vercel.json](vercel.json) and [requirements.txt](requirements.txt) to build `frontend/dist` and deploy `api/index.py`.
+3. Under **Settings → Environment Variables**, add:
+   - `GEMINI_API_KEY` = *(your Gemini API key)*
+   - `GEMINI_MODEL` = `gemini-2.5-flash`
+4. Click **Deploy** (or **Redeploy** after adding env vars).
+
+*(Note: Make sure your Vercel region or Google AI Studio account supports Gemini API access; Vercel's default `iad1` US East region works out of the box.)*
+
+---
+
 ## Setup & Running Locally
 
-### 1. Configure Backend Environment
-
-```bash
+### 1. Backend
+```powershell
 cd backend
 copy .env.example .env
-```
-
-Open `backend/.env` and set your Gemini API key:
-
-```env
-GEMINI_API_KEY=your_actual_gemini_api_key
-GEMINI_MODEL=gemini-2.5-flash
-```
-
-> **Note:** If `gemini-3.6-flash` becomes unavailable in your region/account, change `GEMINI_MODEL` in `backend/.env` (for example to `gemini-2.5-pro` or `gemini-2.0-flash`) and restart the backend.
-
-### 2. Start the FastAPI Backend
-
-```bash
-cd backend
+# Add GEMINI_API_KEY in backend/.env
 venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
-Backend API docs will be available at `http://localhost:8000/docs`.
-
-### 3. Start the React Frontend
-
-In a second terminal:
-
-```bash
+### 2. Frontend
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser.
-
----
-
-## API Endpoints
-
-| Method | Endpoint | Purpose |
-| :--- | :--- | :--- |
-| `GET` | `/health` | Check backend health & Gemini API key status |
-| `POST` | `/documents/upload` | Upload, extract, chunk, embed, and index a PDF |
-| `GET` | `/documents/status` | Get active PDF analysis, chunk previews, and FAISS status |
-| `POST` | `/query` | Ask a question and get a grounded Gemini answer + citations |
+Open `http://localhost:5173`.
 
 ---
 
 ## Running Backend Tests
 
-All unit and API tests run without needing a real Gemini API key (Gemini is mocked in `test_rag_and_api.py`):
+All tests run without needing a real Gemini API key:
 
-```bash
+```powershell
 backend\venv\Scripts\python.exe -m pytest backend\tests -v
 ```
 
-For a complete beginner walkthrough of every RAG stage and file, see [docs/beginner_guide.md](docs/beginner_guide.md).
+See [docs/beginner_guide.md](docs/beginner_guide.md) for a step-by-step explanation of every file and RAG stage.

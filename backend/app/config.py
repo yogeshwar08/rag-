@@ -3,24 +3,26 @@ Application Configuration Module (`backend/app/config.py`)
 
 Why this file exists:
     Centralizes all configurable settings (API keys, model names, chunking parameters,
-    file size limits, and storage folders) in one place instead of hardcoding them
-    across multiple files.
+    file size limits, and storage folders) in one place.
 
-How it works:
-    Uses Pydantic Settings to automatically load environment variables from `backend/.env`
-    (if present) or the system environment, falling back to safe beginner defaults.
+Serverless-safe storage:
+    On Vercel Serverless Functions, the project code directory is read-only (`/var/task`).
+    When `VERCEL` is set in the environment, temporary data directories automatically use
+    `/tmp/pdf-chat-rag` instead of writing inside `backend/data/`.
 """
 
+import os
 from pathlib import Path
 from typing import List
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-# Resolve paths relative to the `backend/` folder so commands work from any directory.
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ENV_FILE_PATH = BACKEND_DIR / ".env"
-DATA_DIR = BACKEND_DIR / "data"
+IS_SERVERLESS = bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
+
+DATA_DIR = Path("/tmp/pdf-chat-rag") if IS_SERVERLESS else (BACKEND_DIR / "data")
 UPLOADS_DIR = DATA_DIR / "uploads"
 INDEXES_DIR = DATA_DIR / "indexes"
 
@@ -30,13 +32,13 @@ class Settings(BaseSettings):
 
     app_name: str = "PDF Chat - RAG Question Answering Assistant"
 
-    # Gemini API settings (kept strictly on the backend, never sent to the browser)
+    # Gemini API settings (kept strictly on the backend, never exposed to the browser)
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
 
-    # Gemini embedding model (API-based so the backend stays lightweight for 512 MB RAM)
+    # Gemini embedding model (API-based so the backend fits inside Vercel Serverless limits)
     embedding_model: str = "gemini-embedding-001"
-    embedding_dimension: int = 768
+    embedding_dimension: int = 384
 
     # Chunking defaults: understandable starting values, not universally optimal
     chunk_size: int = 800
@@ -45,8 +47,8 @@ class Settings(BaseSettings):
     # Default number of similar chunks to retrieve per question
     top_k: int = 4
 
-    # Maximum allowed PDF size in megabytes
-    max_file_size_mb: int = 25
+    # Maximum allowed PDF size in megabytes (4 MB fits Vercel Free's 4.5 MB request limit)
+    max_file_size_mb: int = 4
 
     # Comma-separated list of frontend URLs allowed by CORS (or "*" for open CORS)
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
@@ -75,9 +77,12 @@ class Settings(BaseSettings):
 
 
 def ensure_data_directories() -> None:
-    """Create upload and FAISS index storage folders if they do not exist yet."""
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-    INDEXES_DIR.mkdir(parents=True, exist_ok=True)
+    """Create upload and index storage folders safely when writable."""
+    try:
+        UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+        INDEXES_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
 
 
 settings = Settings()

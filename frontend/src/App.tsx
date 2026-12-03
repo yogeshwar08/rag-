@@ -9,10 +9,23 @@ import UploadPage from './pages/UploadPage';
 import { fetchDocumentStatus, fetchHealth, uploadPdf } from './services/api';
 import { AppSection, ChatMessage, DocumentStatusResponse, HealthResponse } from './types';
 
+const SESSION_STORAGE_KEY = 'pdf_chat_rag_doc_status_v1';
+
+function loadSavedDocStatus(): DocumentStatusResponse | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as DocumentStatusResponse;
+    return parsed?.has_document ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
   const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [docStatus, setDocStatus] = useState<DocumentStatusResponse | null>(null);
+  const [docStatus, setDocStatus] = useState<DocumentStatusResponse | null>(loadSavedDocStatus);
   const [backendError, setBackendError] = useState<string | null>(null);
 
   const [isUploading, setIsUploading] = useState(false);
@@ -26,13 +39,14 @@ export default function App() {
         fetchDocumentStatus(30),
       ]);
       setHealth(healthData);
-      setDocStatus(statusData);
+      // Prefer backend status if a document is loaded in memory; otherwise keep browser session
+      setDocStatus((prev) => (statusData.has_document ? statusData : prev || statusData));
       setBackendError(null);
     } catch (err) {
       setBackendError(
         err instanceof Error
-          ? `Cannot reach FastAPI backend: ${err.message}. Start the backend server on port 8000.`
-          : 'Cannot reach FastAPI backend on port 8000.'
+          ? `Cannot reach FastAPI backend: ${err.message}.`
+          : 'Cannot reach FastAPI backend.'
       );
     }
   }, []);
@@ -47,7 +61,11 @@ export default function App() {
     try {
       const updatedStatus = await uploadPdf(file);
       setDocStatus(updatedStatus);
-      // Clear previous document's chat history when a new PDF is uploaded
+      try {
+        sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(updatedStatus));
+      } catch {
+        // Ignore sessionStorage quota issues for very large documents
+      }
       setMessages([]);
       const healthData = await fetchHealth();
       setHealth(healthData);
@@ -64,6 +82,8 @@ export default function App() {
   const handleAddMessage = (msg: ChatMessage) => {
     setMessages((prev) => [...prev, msg]);
   };
+
+  const maxFileSizeMb = health?.max_file_size_mb ?? 4;
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
@@ -96,6 +116,7 @@ export default function App() {
         {activeSection === 'upload' && (
           <UploadPage
             docStatus={docStatus}
+            maxFileSizeMb={maxFileSizeMb}
             isUploading={isUploading}
             uploadError={uploadError}
             onUploadFile={handleUploadFile}

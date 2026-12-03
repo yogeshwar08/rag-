@@ -1,8 +1,11 @@
-import { DocumentStatusResponse, HealthResponse, QueryResponse } from '../types';
+import { DocumentSession, DocumentStatusResponse, HealthResponse, QueryResponse } from '../types';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
 
 async function parseErrorMessage(response: Response): Promise<string> {
+  if (response.status === 413) {
+    return 'PDF exceeds Vercel Serverless 4.5 MB request size limit. Please upload a smaller PDF (under 4 MB).';
+  }
   try {
     const data = await response.json();
     if (typeof data?.detail === 'string') {
@@ -48,11 +51,19 @@ export async function uploadPdf(file: File): Promise<DocumentStatusResponse> {
   return response.json();
 }
 
-export async function askPdfQuestion(question: string, topK = 4): Promise<QueryResponse> {
+export async function askPdfQuestion(
+  question: string,
+  topK = 4,
+  documentSession?: DocumentSession | null
+): Promise<QueryResponse> {
   const response = await fetch(`${API_BASE}/query`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, top_k: topK }),
+    body: JSON.stringify({
+      question,
+      top_k: topK,
+      document_session: documentSession || undefined,
+    }),
   });
 
   if (!response.ok) {

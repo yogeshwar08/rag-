@@ -5,6 +5,7 @@ import { DocumentStatusResponse } from '../types';
 
 interface UploadPageProps {
   docStatus: DocumentStatusResponse | null;
+  maxFileSizeMb: number;
   isUploading: boolean;
   uploadError: string | null;
   onUploadFile: (file: File) => Promise<boolean>;
@@ -14,6 +15,7 @@ interface UploadPageProps {
 
 export default function UploadPage({
   docStatus,
+  maxFileSizeMb,
   isUploading,
   uploadError,
   onUploadFile,
@@ -37,8 +39,10 @@ export default function UploadPage({
       setLocalError('The selected file is empty (0 bytes).');
       return;
     }
-    if (file.size > 25 * 1024 * 1024) {
-      setLocalError('File exceeds the 25 MB upload limit.');
+    if (file.size > maxFileSizeMb * 1024 * 1024) {
+      setLocalError(
+        `File exceeds the ${maxFileSizeMb} MB upload limit (Vercel Free Serverless limit is 4.5 MB).`
+      );
       return;
     }
 
@@ -67,8 +71,8 @@ export default function UploadPage({
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Document Upload</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Upload a PDF document to extract text, generate chunks, compute Gemini embeddings,
-          and build a FAISS vector index.
+          Upload a PDF document to extract text, generate chunks, compute Gemini embeddings, and
+          build a cosine similarity vector index.
         </p>
       </div>
 
@@ -76,22 +80,18 @@ export default function UploadPage({
         <StatusBanner
           variant="loading"
           title="Processing uploaded PDF..."
-          message="Extracting pages with PyMuPDF, splitting into chunks, generating embeddings, and building the FAISS index."
+          message="Extracting pages with pypdf, splitting into chunks, and generating Gemini embeddings."
         />
       )}
 
       {!isUploading && activeError && (
-        <StatusBanner
-          variant="error"
-          title="PDF upload failed"
-          message={activeError}
-        />
+        <StatusBanner variant="error" title="PDF upload failed" message={activeError} />
       )}
 
       {!isUploading && !activeError && hasDoc && docStatus?.analysis && (
         <StatusBanner
           variant="success"
-          title="PDF processed and indexed in FAISS"
+          title="PDF processed and indexed"
           message={`"${docStatus.analysis.filename}" (${docStatus.analysis.file_size_display}) produced ${docStatus.total_chunks} chunks across ${docStatus.analysis.non_empty_pages} non-empty pages.`}
         />
       )}
@@ -131,7 +131,7 @@ export default function UploadPage({
           {hasDoc ? 'Drag and drop a new PDF to replace the current one' : 'Drag and drop your PDF here'}
         </h3>
         <p className="text-sm text-slate-500 mt-1">
-          Text-based PDFs up to 25 MB. Scanned image-only PDFs require OCR and will be flagged honestly.
+          Text-based PDFs up to {maxFileSizeMb} MB. Scanned image-only PDFs require OCR and will be flagged honestly.
         </p>
 
         <div className="mt-5 flex justify-center">

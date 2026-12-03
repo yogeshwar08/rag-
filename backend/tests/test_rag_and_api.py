@@ -1,34 +1,23 @@
 """
-End-to-end tests for the RAG pipeline, Gemini error handling (mocked), and FastAPI endpoints.
-These tests run without requiring a real Gemini API key.
+End-to-end tests for the RAG pipeline, Gemini error handling (mocked),
+both root and `/api/*` routes, and stateless `document_session` queries for Vercel.
 """
 
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 
-import fitz
 from fastapi.testclient import TestClient
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app.main import app
 from app.schemas import RetrievedChunk
 from app.services import embedding_service, gemini_service
 from app.services.rag_pipeline import rag_pipeline
-
-
-def _build_pdf_bytes(page_texts: list[str]) -> bytes:
-    """Create a real PDF in memory using PyMuPDF and return its bytes."""
-    doc = fitz.open()
-    for text in page_texts:
-        page = doc.new_page()
-        if text:
-            page.insert_text((72, 72), text)
-    pdf_bytes = doc.tobytes()
-    doc.close()
-    return pdf_bytes
+from test_pdf_service import build_minimal_pdf_bytes
 
 
 @pytest.fixture(autouse=True)
@@ -41,27 +30,27 @@ def reset_pipeline_between_tests():
 def test_health_and_missing_document_query():
     client = TestClient(app)
 
-    health_res = client.get("/health")
-    assert health_res.status_code == 200
-    assert health_res.json()["status"] == "ok"
-    assert health_res.json()["document_loaded"] is False
+    for path in ("/health", "/api/health"):
+        health_res = client.get(path)
+        assert health_res.status_code == 200
+        assert health_res.json()["status"] == "ok"
+        assert health_res.json()["document_loaded"] is False
 
-    query_res = client.post("/query", json={"question": "When was the company founded?"})
+    query_res = client.post("/api/query", json={"question": "When was the company founded?"})
     assert query_res.status_code == 400
     assert "upload a PDF" in query_res.json()["detail"]
 
 
-def test_upload_and_query_with_mocked_gemini(monkeypatch):
+def test_stateless_vercel_upload_and_query_with_mocked_gemini(monkeypatch):
     client = TestClient(app)
 
-    pdf_bytes = _build_pdf_bytes(
+    pdf_bytes = build_minimal_pdf_bytes(
         [
             "Acme Robotics was established in 1995 in Bengaluru.",
             "The flagship product is the Atlas Warehouse Assistant.",
         ]
     )
 
-    # Mock Gemini SDK client for both embeddings and answer generation
     class FakeModels:
         def embed_content(self, model, contents, config):
             vecs = []
@@ -88,7 +77,7 @@ def test_upload_and_query_with_mocked_gemini(monkeypatch):
     monkeypatch.setattr(embedding_service.settings, "embedding_dimension", 8)
 
     upload_res = client.post(
-        "/documents/upload",
+        "/api/documents/upload",
         files={"file": ("company_report.pdf", pdf_bytes, "application/pdf")},
     )
     assert upload_res.status_code == 200
@@ -98,10 +87,18 @@ def test_upload_and_query_with_mocked_gemini(monkeypatch):
     assert body["analysis"]["total_pages"] == 2
     assert body["total_chunks"] >= 2
     assert body["embedding"]["embedding_dimension"] == 8
+    assert body["document_session"] is not None
+
+    # Simulate Vercel stateless invocation: wipe server RAM before /api/query!
+    rag_pipeline.reset_state()
 
     query_res = client.post(
-        "/query",
-        json={"question": "When was Acme Robotics established?", "top_k": 2},
+        "/api/query",
+        json={
+            "question": "When was Acme Robotics established?",
+            "top_k": 2,
+            "document_session": body["document_session"],
+        },
     )
     assert query_res.status_code == 200
     q_data = query_res.json()
@@ -122,7 +119,6 @@ def test_gemini_error_handling(monkeypatch):
         )
     ]
 
-    # 1. Missing API key
     with pytest.raises(gemini_service.GeminiServiceError, match="GEMINI_API_KEY"):
         gemini_service.generate_grounded_answer(
             question="What is this?",
@@ -130,7 +126,6 @@ def test_gemini_error_handling(monkeypatch):
             api_key="",
         )
 
-    # 2. Empty response from Gemini
     class EmptyModels:
         def generate_content(self, model, contents, config):
             return SimpleNamespace(text="   ")

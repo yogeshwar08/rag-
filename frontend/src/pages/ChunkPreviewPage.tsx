@@ -7,7 +7,12 @@ interface ChunkPreviewPageProps {
 }
 
 export default function ChunkPreviewPage({ docStatus, onNavigate }: ChunkPreviewPageProps) {
-  if (!docStatus?.has_document || docStatus.chunks_preview.length === 0) {
+  const chunks =
+    docStatus?.document_session?.chunks && docStatus.document_session.chunks.length > 0
+      ? docStatus.document_session.chunks.slice(0, 30)
+      : docStatus?.chunks_preview || [];
+
+  if (!docStatus?.has_document || chunks.length === 0) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center max-w-xl">
         <Layers className="w-10 h-10 text-slate-400 mx-auto mb-3" />
@@ -34,8 +39,8 @@ export default function ChunkPreviewPage({ docStatus, onNavigate }: ChunkPreview
         <div>
           <h2 className="text-2xl font-bold text-slate-900">Chunk Preview</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Showing {docStatus.chunks_preview.length} of {docStatus.total_chunks} generated chunks.
-            Each chunk keeps its exact source page number.
+            Showing {chunks.length} of {docStatus.total_chunks} generated chunks. Each chunk keeps
+            its exact source page number.
           </p>
         </div>
 
@@ -55,13 +60,13 @@ export default function ChunkPreviewPage({ docStatus, onNavigate }: ChunkPreview
       {/* Beginner Tip */}
       <div className="rounded-xl bg-indigo-50/70 border border-indigo-100 px-4 py-3 text-xs text-indigo-900 leading-relaxed">
         <strong>Why chunking matters:</strong> Splitting long PDF pages into smaller passages lets
-        Sentence Transformers embed focused topics, and overlap ({docStatus.chunk_overlap} chars)
-        prevents sentences split at boundaries from losing context.
+        embeddings capture focused topics, and overlap ({docStatus.chunk_overlap} chars) prevents
+        sentences split at boundaries from losing context.
       </div>
 
       {/* Chunk Cards */}
       <div className="space-y-3">
-        {docStatus.chunks_preview.map((chunk) => (
+        {chunks.map((chunk) => (
           <div
             key={chunk.chunk_id}
             className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"

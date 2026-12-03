@@ -14,7 +14,7 @@ export default function AnalysisPage({ docStatus, onNavigate }: AnalysisPageProp
         <h3 className="text-base font-semibold text-slate-900">No document analyzed yet</h3>
         <p className="text-sm text-slate-600 mt-1">
           Upload a PDF first to inspect its real page count, character count, word count, and
-          FAISS embedding statistics.
+          vector embedding statistics.
         </p>
         <button
           type="button"
@@ -49,7 +49,7 @@ export default function AnalysisPage({ docStatus, onNavigate }: AnalysisPageProp
         <h2 className="text-2xl font-bold text-slate-900">Document Analysis</h2>
         <p className="mt-1 text-sm text-slate-600">
           Real statistics computed directly from the extracted text of your uploaded PDF and its
-          FAISS vector index.
+          vector index.
         </p>
       </div>
 
@@ -72,13 +72,13 @@ export default function AnalysisPage({ docStatus, onNavigate }: AnalysisPageProp
         })}
       </div>
 
-      {/* Embedding & FAISS Card */}
+      {/* Embedding & Vector Index Card */}
       {embedding && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
           <div className="flex items-center gap-2.5 mb-4">
             <Cpu className="w-5 h-5 text-indigo-600" />
             <h3 className="text-base font-semibold text-slate-900">
-              Embedding &amp; FAISS Vector Index Summary
+              Embedding &amp; Vector Index Summary
             </h3>
           </div>
 
@@ -102,9 +102,9 @@ export default function AnalysisPage({ docStatus, onNavigate }: AnalysisPageProp
               </p>
             </div>
             <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
-              <p className="text-xs text-slate-500">FAISS Index Status</p>
+              <p className="text-xs text-slate-500">Similarity Metric</p>
               <p className="text-sm font-semibold text-emerald-700 mt-1 capitalize">
-                {embedding.status} (IndexFlatIP)
+                {embedding.status} (Cosine)
               </p>
             </div>
           </div>

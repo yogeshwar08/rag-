@@ -2,12 +2,12 @@
 FastAPI Application Entry Point (`backend/app/main.py`)
 
 Why this file exists:
-    Creates and configures the FastAPI application, registers CORS middleware so the
-    React frontend can talk to the backend, mounts the document and query routers,
-    and exposes `/health`.
+    Creates and configures the FastAPI application, registers CORS middleware, mounts
+    document and query routes at both `/` (for local `uvicorn` + Vite proxy) and `/api`
+    (for unified Vercel Serverless deployment), and exposes `/health`.
 """
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.chat_routes import router as chat_router
@@ -20,13 +20,12 @@ from app.services.rag_pipeline import rag_pipeline
 app = FastAPI(
     title=settings.app_name,
     description=(
-        "Beginner-friendly PDF Question Answering chatbot using PyMuPDF, "
-        "LangChain RecursiveCharacterTextSplitter, Sentence Transformers, FAISS, and Gemini."
+        "Beginner-friendly PDF Question Answering chatbot using pypdf, "
+        "LangChain RecursiveCharacterTextSplitter, Gemini Embeddings, cosine similarity, and Gemini."
     ),
     version="1.0.0",
 )
 
-# Allow the React frontend (local Vite dev server or deployed Render Static Site) to call FastAPI.
 allow_all_origins = "*" in settings.cors_origin_list
 app.add_middleware(
     CORSMiddleware,
@@ -36,11 +35,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(document_router)
-app.include_router(chat_router)
+system_router = APIRouter(tags=["System"])
 
 
-@app.get("/health", response_model=HealthResponse, tags=["System"])
+@system_router.get("/health", response_model=HealthResponse)
 def health_check() -> HealthResponse:
     """
     Verify that the backend server is running and report whether GEMINI_API_KEY is configured.
@@ -51,5 +49,13 @@ def health_check() -> HealthResponse:
         gemini_configured=settings.is_gemini_configured,
         gemini_model=settings.gemini_model,
         embedding_model=settings.embedding_model,
+        max_file_size_mb=settings.max_file_size_mb,
         document_loaded=rag_pipeline.vector_store.is_ready,
     )
+
+
+# Mount at root (local Vite proxy strips `/api`) AND at `/api` (Vercel Serverless preserves `/api/*`)
+for prefix in ("", "/api"):
+    app.include_router(system_router, prefix=prefix)
+    app.include_router(document_router, prefix=prefix)
+    app.include_router(chat_router, prefix=prefix)
