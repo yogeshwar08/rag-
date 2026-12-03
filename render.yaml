@@ -2,6 +2,7 @@ services:
   - type: web
     name: pdf-chat-rag-backend
     runtime: python
+    region: oregon
     plan: free
     rootDir: backend
     buildCommand: pip install -r requirements.txt
