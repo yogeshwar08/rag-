@@ -1,6 +1,6 @@
 # PDF Chat – RAG Question Answering Assistant
 
-A beginner-friendly, end-to-end **Retrieval-Augmented Generation (RAG)** web application built with **FastAPI**, **PyMuPDF**, **LangChain (`RecursiveCharacterTextSplitter`)**, **Sentence Transformers (`all-MiniLM-L6-v2`)**, **FAISS**, **Google Gemini (`google-genai`)**, and **React + TypeScript + Tailwind CSS**.
+A beginner-friendly, end-to-end **Retrieval-Augmented Generation (RAG)** web application built with **FastAPI**, **PyMuPDF**, **LangChain (`RecursiveCharacterTextSplitter`)**, **Google Gemini Embeddings (`gemini-embedding-001`)**, **FAISS**, **Google Gemini (`google-genai`)**, and **React + TypeScript + Tailwind CSS**.
 
 Upload any text-based PDF, inspect real document statistics and text chunks, and ask questions answered strictly from your PDF with verifiable page citations.
 
@@ -12,7 +12,7 @@ Upload any text-based PDF, inspect real document statistics and text chunks, and
 - **Page-Preserving Extraction**: Uses PyMuPDF (`fitz`) to extract text page by page while keeping 1-based page numbers.
 - **Document Analysis**: Displays real filename, file size, total pages, non-empty pages, character count, and word count.
 - **Chunk Preview**: Uses LangChain `RecursiveCharacterTextSplitter` (`CHUNK_SIZE=800`, `CHUNK_OVERLAP=120` configurable in `.env`) and lets you inspect generated chunks.
-- **Local Embeddings + FAISS**: Embeds chunks once with `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions) and indexes normalized vectors in FAISS `IndexFlatIP` for cosine similarity search.
+- **Lightweight Embeddings + FAISS**: Embeds chunks with `gemini-embedding-001` (768 dimensions, L2-normalized) and indexes vectors in FAISS `IndexFlatIP` for cosine similarity search—keeping backend memory under ~150 MB so it runs on **Render Free (512 MB RAM)**.
 - **Grounded Gemini Answers + Citations**: Retrieves top-`k` chunks (`TOP_K=4` default), prompts Gemini via the official `google-genai` SDK, and displays source filenames, page numbers, similarity scores, and expandable passage text.
 
 ---

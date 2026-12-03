@@ -23,7 +23,7 @@ const PIPELINE_STEPS = [
   { title: '1. PDF Upload', detail: 'Validate & save PDF (up to 25 MB)', icon: UploadCloud },
   { title: '2. Text Extraction', detail: 'PyMuPDF reads selectable page text', icon: FileSearch },
   { title: '3. Text Chunking', detail: 'LangChain splits text with overlap', icon: Layers },
-  { title: '4. Embeddings & FAISS', detail: 'all-MiniLM-L6-v2 + IndexFlatIP', icon: Database },
+  { title: '4. Embeddings & FAISS', detail: 'Gemini Embeddings + IndexFlatIP', icon: Database },
   { title: '5. Grounded Gemini Q&A', detail: 'Top-k passages sent to Gemini', icon: Sparkles },
 ];
 
@@ -105,7 +105,7 @@ export default function DashboardPage({ docStatus, health, onNavigate }: Dashboa
           <h3 className="text-base font-semibold text-slate-900">Fundamental RAG Pipeline</h3>
           <span className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
             <Cpu className="w-3.5 h-3.5" />
-            {health?.embedding_model || 'sentence-transformers/all-MiniLM-L6-v2'}
+            {health?.embedding_model || 'gemini-embedding-001'}
           </span>
         </div>
 

@@ -67,8 +67,8 @@ export default function UploadPage({
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Document Upload</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Upload a PDF document to extract text, generate chunks, compute Sentence Transformer
-          embeddings, and build a FAISS vector index.
+          Upload a PDF document to extract text, generate chunks, compute Gemini embeddings,
+          and build a FAISS vector index.
         </p>
       </div>
 

@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.main import app
 from app.schemas import RetrievedChunk
-from app.services import gemini_service
+from app.services import embedding_service, gemini_service
 from app.services.rag_pipeline import rag_pipeline
 
 
@@ -61,6 +61,32 @@ def test_upload_and_query_with_mocked_gemini(monkeypatch):
         ]
     )
 
+    # Mock Gemini SDK client for both embeddings and answer generation
+    class FakeModels:
+        def embed_content(self, model, contents, config):
+            vecs = []
+            for text in contents:
+                v = [0.1] * 8
+                if "1995" in text or "established" in text.lower() or "acme" in text.lower():
+                    v[0] = 0.95
+                else:
+                    v[1] = 0.95
+                vecs.append(SimpleNamespace(values=v))
+            return SimpleNamespace(embeddings=vecs)
+
+        def generate_content(self, model, contents, config):
+            assert "Acme Robotics" in contents
+            return SimpleNamespace(text="Acme Robotics was established in 1995.")
+
+    class FakeClient:
+        def __init__(self, api_key: str):
+            self.models = FakeModels()
+
+    monkeypatch.setattr(embedding_service.genai, "Client", FakeClient)
+    monkeypatch.setattr(gemini_service.genai, "Client", FakeClient)
+    monkeypatch.setattr(embedding_service.settings, "gemini_api_key", "test-fake-key")
+    monkeypatch.setattr(embedding_service.settings, "embedding_dimension", 8)
+
     upload_res = client.post(
         "/documents/upload",
         files={"file": ("company_report.pdf", pdf_bytes, "application/pdf")},
@@ -71,20 +97,7 @@ def test_upload_and_query_with_mocked_gemini(monkeypatch):
     assert body["analysis"]["filename"] == "company_report.pdf"
     assert body["analysis"]["total_pages"] == 2
     assert body["total_chunks"] >= 2
-    assert body["embedding"]["embedding_dimension"] == 384
-
-    # Mock Gemini SDK client so no real API call or key is needed
-    class FakeModels:
-        def generate_content(self, model, contents, config):
-            assert "Acme Robotics" in contents
-            return SimpleNamespace(text="Acme Robotics was established in 1995.")
-
-    class FakeClient:
-        def __init__(self, api_key: str):
-            self.models = FakeModels()
-
-    monkeypatch.setattr(gemini_service.genai, "Client", FakeClient)
-    monkeypatch.setattr(gemini_service.settings, "gemini_api_key", "test-fake-key")
+    assert body["embedding"]["embedding_dimension"] == 8
 
     query_res = client.post(
         "/query",

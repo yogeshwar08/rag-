@@ -34,8 +34,9 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
 
-    # Sentence Transformers model used for both document chunks and user questions
-    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    # Gemini embedding model (API-based so the backend stays lightweight for 512 MB RAM)
+    embedding_model: str = "gemini-embedding-001"
+    embedding_dimension: int = 768
 
     # Chunking defaults: understandable starting values, not universally optimal
     chunk_size: int = 800
@@ -47,7 +48,7 @@ class Settings(BaseSettings):
     # Maximum allowed PDF size in megabytes
     max_file_size_mb: int = 25
 
-    # Comma-separated list of frontend URLs allowed by CORS
+    # Comma-separated list of frontend URLs allowed by CORS (or "*" for open CORS)
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     model_config = SettingsConfigDict(

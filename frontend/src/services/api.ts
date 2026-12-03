@@ -1,6 +1,6 @@
 import { DocumentStatusResponse, HealthResponse, QueryResponse } from '../types';
 
-const API_BASE = '/api';
+const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
 
 async function parseErrorMessage(response: Response): Promise<string> {
   try {

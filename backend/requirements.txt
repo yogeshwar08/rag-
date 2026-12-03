@@ -12,12 +12,11 @@ PyMuPDF>=1.24.0,<2.0.0
 # Text chunking (LangChain RecursiveCharacterTextSplitter)
 langchain-text-splitters>=0.3.0,<2.0.0
 
-# Local embeddings & vector similarity search
-sentence-transformers>=3.2.0,<5.0.0
+# Lightweight vector similarity search (no PyTorch needed -> fits in 512 MB RAM)
 faiss-cpu>=1.9.0,<2.0.0
 numpy>=1.26.0,<3.0.0
 
-# Official Google Gen AI SDK for Gemini
+# Official Google Gen AI SDK (used for both Gemini Embeddings and Gemini Q&A)
 google-genai>=1.0.0,<2.0.0
 
 # Testing

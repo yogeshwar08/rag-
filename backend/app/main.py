@@ -26,11 +26,12 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# Allow the Vite React dev server to call FastAPI during local development.
+# Allow the React frontend (local Vite dev server or deployed Render Static Site) to call FastAPI.
+allow_all_origins = "*" in settings.cors_origin_list
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
-    allow_credentials=True,
+    allow_origins=["*"] if allow_all_origins else settings.cors_origin_list,
+    allow_credentials=not allow_all_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )

@@ -135,7 +135,7 @@ export default function ChatPage({
               Ask a question about {docStatus?.analysis?.filename}
             </h3>
             <p className="text-xs text-slate-500 max-w-md mt-1 leading-relaxed">
-              Your question is embedded with Sentence Transformers, matched against FAISS, and
+              Your question is embedded with Gemini Embeddings, matched against FAISS, and
               answered by Gemini using only the retrieved PDF passages.
             </p>
           </div>

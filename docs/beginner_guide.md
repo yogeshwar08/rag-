@@ -62,12 +62,12 @@ PDF Upload
 - **If it fails:** Invalid overlap/size raises `ValueError` with a clear explanation.
 
 ### 5. Embedding Generation (`backend/app/services/embedding_service.py`)
-- **What it is:** Converting text chunks into 384-dimensional numerical vectors.
-- **Why we use it:** Vectors capture semantic meaning, so `"founded in 1995"` and `"established in 1995"` have vectors pointing in nearly the same direction.
-- **How it works:** `get_embedding_model()` loads `sentence-transformers/all-MiniLM-L6-v2` once and caches it in `_MODEL_CACHE`. `embed_texts()` encodes chunks with `normalize_embeddings=True` and returns a `float32` NumPy matrix of shape `(num_chunks, 384)`.
+- **What it is:** Converting text chunks into 768-dimensional numerical vectors.
+- **Why we use it:** Vectors capture semantic meaning, so `"founded in 1995"` and `"established in 1995"` have vectors pointing in nearly the same direction. Using `gemini-embedding-001` via the `google-genai` API avoids loading PyTorch (~500+ MB RAM), keeping the backend lightweight enough for Render Free (512 MB).
+- **How it works:** `embed_texts()` sends chunk batches to `client.models.embed_content(..., task_type="RETRIEVAL_DOCUMENT", output_dimensionality=768)` and L2-normalizes each vector with NumPy (`float32`), so FAISS `IndexFlatIP` computes exact Cosine Similarity.
 - **Input:** List of chunk text strings.
-- **Output:** `np.ndarray` of shape `(N, 384)`.
-- **If it fails:** Raises `EmbeddingError` if the model cannot load or input is empty.
+- **Output:** `np.ndarray` of shape `(N, 768)`.
+- **If it fails:** Raises `EmbeddingError` if `GEMINI_API_KEY` is missing/invalid, rate-limited, or input is empty.
 
 ### 6. FAISS Indexing (`backend/app/services/vector_store.py`)
 - **What it is:** Storing chunk vectors in a fast vector search index.
