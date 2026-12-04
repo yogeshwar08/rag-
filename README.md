@@ -58,6 +58,32 @@ rag/
 
 ---
 
+## Deploy Both Backend & Frontend Free on Render
+
+1. **Backend — New Web Service** (must use a **US region** like **Oregon (US West)** or **Virginia (US East)** so Google Gemini API does not block requests by location):
+   - **Root Directory**: `backend`
+   - **Runtime**: `Python 3`
+   - **Build Command**: `pip install -r requirements.txt`
+   - **Start Command**: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - **Plan**: `Free` *(uses ~95–120 MB RAM, safely under 512 MB)*
+   - **Environment Variables**:
+     - `PYTHON_VERSION` = `3.11.9`
+     - `GEMINI_API_KEY` = *(your Gemini API key)*
+     - `GEMINI_MODEL` = `gemini-2.5-flash`
+     - `EMBEDDING_MODEL` = `gemini-embedding-001`
+     - `EMBEDDING_DIMENSION` = `384`
+     - `MAX_FILE_SIZE_MB` = `25`
+     - `CORS_ORIGINS` = `*`
+
+2. **Frontend — New Static Site** (`dist` goes here):
+   - **Root Directory**: `frontend`
+   - **Build Command**: `npm install && npm run build`
+   - **Publish Directory**: `dist`
+   - **Environment Variable**:
+     - `VITE_API_URL` = `https://<your-backend-service>.onrender.com`
+
+---
+
 ## Deploy Both Frontend & Backend Free on Vercel
 
 1. Import this repository into [Vercel](https://vercel.com/new) (leave **Root Directory** as `./`, the repo root!).

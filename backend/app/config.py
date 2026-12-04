@@ -47,8 +47,8 @@ class Settings(BaseSettings):
     # Default number of similar chunks to retrieve per question
     top_k: int = 4
 
-    # Maximum allowed PDF size in megabytes (4 MB fits Vercel Free's 4.5 MB request limit)
-    max_file_size_mb: int = 4
+    # Maximum allowed PDF size in MB (4 MB on Vercel Serverless; 25 MB on Render / local)
+    max_file_size_mb: int = 4 if IS_SERVERLESS else 25
 
     # Comma-separated list of frontend URLs allowed by CORS (or "*" for open CORS)
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
